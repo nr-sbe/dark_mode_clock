@@ -1,0 +1,1909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Minimal Flip Clock</title>
+  <style>
+    :root {
+      --time-font: Aptos, Calibri, sans-serif;
+      --screen-brightness: 1;
+      --clock-scale: 1;
+      --bg: #000000;
+      --card: #050505;
+      --card-top: #060606;
+      --card-bottom: #030303;
+      --split: #000000;
+      --digit: rgba(186, 186, 186, 0.78);
+      --seconds-digit: rgba(205, 205, 205, 0.58);
+      --htc-scale: 1;
+      --digit-shadow: rgba(0, 0, 0, 0.55);
+      --quiet: rgba(118, 118, 118, 0.34);
+      --quiet-strong: rgba(138, 138, 138, 0.46);
+      --radius: 22px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--digit);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    body.cursor-idle,
+    body.cursor-idle * {
+      cursor: none !important;
+    }
+
+    .screen {
+      width: 100%;
+      min-height: 100%;
+      display: grid;
+      grid-template-rows: 1fr auto;
+      align-items: center;
+      justify-items: center;
+      filter: brightness(var(--screen-brightness));
+      transition: filter 120ms ease;
+    }
+
+    .clock-wrap {
+      display: grid;
+      gap: calc(clamp(16px, 3vw, 30px) * var(--clock-scale));
+      justify-items: center;
+      transform: translateY(-1.5vh);
+    }
+
+    .clock {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: calc(clamp(20px, 2.25vw, 34px) * var(--clock-scale));
+      cursor: default;
+      transition: gap 140ms ease;
+    }
+
+    .flip-card {
+      position: relative;
+      width: calc(clamp(215px, 34vw, 390px) * var(--clock-scale));
+      height: calc(clamp(215px, 34vw, 390px) * var(--clock-scale));
+      overflow: hidden;
+      border-radius: calc(var(--radius) * var(--clock-scale));
+      background: linear-gradient(180deg, var(--card-top) 0%, var(--card-bottom) 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.018),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.012),
+        0 20px 42px rgba(0, 0, 0, 0.58);
+      perspective: 900px;
+    }
+
+    .flip-card::before,
+    .flip-card::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      width: 100%;
+      height: 50%;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .flip-card::before {
+      top: 0;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.028), rgba(255, 255, 255, 0.006) 56%, transparent);
+    }
+
+    .flip-card::after {
+      bottom: 0;
+      background: linear-gradient(0deg, rgba(0, 0, 0, 0.34), rgba(0, 0, 0, 0.08) 54%, transparent);
+    }
+
+    .split-line {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      z-index: 8;
+      width: 100%;
+      height: calc(clamp(3px, 0.46vw, 5px) * var(--clock-scale));
+      transform: translateY(-50%);
+      background: var(--split);
+      box-shadow:
+        0 -1px 0 rgba(255, 255, 255, 0.015),
+        0 1px 0 rgba(255, 255, 255, 0.01);
+    }
+
+    .number,
+    .flip-top,
+    .flip-bottom {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: calc(clamp(10.9rem, 31vw, 23.8rem) * var(--clock-scale));
+      line-height: 0.78;
+      font-weight: 620;
+      font-stretch: condensed;
+      letter-spacing: -0.075em;
+      color: var(--digit);
+      text-shadow:
+        0 2px 0 rgba(255, 255, 255, 0.006),
+        0 12px 28px var(--digit-shadow);
+      font-family: var(--time-font);
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+    }
+
+    .number {
+      z-index: 1;
+      transform: translateX(-0.045em) translateY(-0.01em) scaleX(0.78) scaleY(1.04);
+    }
+
+    .flip-top,
+    .flip-bottom {
+      height: 50%;
+      overflow: hidden;
+      background: linear-gradient(180deg, #080808 0%, #030303 100%);
+      backface-visibility: hidden;
+      z-index: 6;
+    }
+
+    .flip-top {
+      top: 0;
+      bottom: auto;
+      transform-origin: bottom;
+      border-radius: var(--radius) var(--radius) 0 0;
+    }
+
+    .flip-bottom {
+      top: 50%;
+      bottom: auto;
+      transform-origin: top;
+      border-radius: 0 0 var(--radius) var(--radius);
+      transform: rotateX(90deg);
+    }
+
+    .flip-top span,
+    .flip-bottom span {
+      position: absolute;
+      width: 100%;
+      height: 200%;
+      display: grid;
+      place-items: center;
+      transform: translateX(-0.045em) translateY(-0.01em) scaleX(0.78) scaleY(1.04);
+    }
+
+    .flip-top span {
+      top: 0;
+    }
+
+    .flip-bottom span {
+      bottom: 0;
+    }
+
+    .flip-card.flipping .flip-top {
+      animation: flipTop 320ms cubic-bezier(0.38, 0.02, 0.98, 0.38) forwards;
+    }
+
+    .flip-card.flipping .flip-bottom {
+      animation: flipBottom 320ms cubic-bezier(0.05, 0.62, 0.2, 1) 320ms forwards;
+    }
+
+    .minute-stack {
+      position: relative;
+    }
+
+    .seconds-card {
+      position: absolute;
+      right: calc(clamp(-18px, -1.8vw, -10px) * var(--clock-scale));
+      bottom: calc(clamp(-18px, -1.8vw, -10px) * var(--clock-scale));
+      z-index: 10;
+      width: calc(clamp(74px, 10vw, 116px) * var(--clock-scale));
+      height: calc(clamp(74px, 10vw, 116px) * var(--clock-scale));
+      border-radius: calc(12px * var(--clock-scale));
+      opacity: 0.86;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.028),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.014),
+        0 12px 28px rgba(0, 0, 0, 0.6);
+    }
+
+    .seconds-card .number,
+    .seconds-card .flip-top,
+    .seconds-card .flip-bottom {
+      color: var(--seconds-digit);
+      font-size: calc(clamp(3.35rem, 8.4vw, 6.7rem) * var(--clock-scale));
+      font-weight: 540;
+      letter-spacing: -0.04em;
+      text-shadow: 0 8px 18px rgba(0, 0, 0, 0.52);
+    }
+
+    .seconds-card .split-line {
+      height: calc(clamp(2px, 0.28vw, 3px) * var(--clock-scale));
+    }
+
+    .seconds-card.flipping .flip-top {
+      animation: flipTop 145ms cubic-bezier(0.38, 0.02, 0.98, 0.38) forwards;
+    }
+
+    .seconds-card.flipping .flip-bottom {
+      animation: flipBottom 145ms cubic-bezier(0.05, 0.62, 0.2, 1) 145ms forwards;
+    }
+
+    body.hide-seconds .seconds-card {
+      display: none;
+    }
+
+    .weather-hero {
+      display: none;
+    }
+
+    .weather-scene {
+      display: none;
+    }
+
+    body.minimal-animated .weather {
+      position: relative;
+      width: min(640px, 92vw);
+      min-height: 112px;
+      margin-top: 300px;
+      margin-bottom: clamp(24px, 5vh, 54px);
+      padding: 18px 24px 16px;
+      align-content: end;
+      overflow: visible;
+      border-radius: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      background:
+        radial-gradient(circle at 50% 24%, rgba(255, 255, 255, 0.045), transparent 42%),
+        rgba(255, 255, 255, 0.012);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.022),
+        0 20px 48px rgba(0, 0, 0, 0.34);
+    }
+
+    body.minimal-animated .weather-main,
+    body.minimal-animated .forecast,
+    body.minimal-animated .weather-details {
+      position: relative;
+      z-index: 3;
+    }
+
+    body.minimal-animated .weather-hero {
+      display: none;
+    }
+
+    body.minimal-animated .weather-scene {
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 36px);
+      width: 320px;
+      height: 220px;
+      display: block;
+      transform: translateX(-50%) scale(1.32);
+      transform-origin: center;
+      filter: grayscale(1) brightness(0.92) contrast(0.82) drop-shadow(0 18px 18px rgba(0, 0, 0, 0.5));
+      opacity: 0.36;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    body.minimal-animated .weather:hover .weather-scene,
+    body.minimal-animated .weather:focus-within .weather-scene {
+      opacity: 0.58;
+      filter: grayscale(1) brightness(1.08) contrast(0.84) drop-shadow(0 18px 20px rgba(0, 0, 0, 0.56));
+    }
+
+    body.minimal-animated .forecast {
+      display: none;
+    }
+
+    body.greyscale-weather .weather {
+      position: relative;
+      width: min(680px, 92vw);
+      min-height: 176px;
+      margin-bottom: clamp(24px, 5vh, 54px);
+      padding: 22px 24px 18px;
+      display: grid;
+      align-content: end;
+      gap: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.055);
+      border-radius: 28px;
+      background:
+        radial-gradient(circle at 50% 28%, rgba(255, 255, 255, 0.07), transparent 42%),
+        rgba(255, 255, 255, 0.018);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.035),
+        0 24px 58px rgba(0, 0, 0, 0.46);
+      overflow: hidden;
+      opacity: 0.72;
+    }
+
+    body.greyscale-weather .weather:hover,
+    body.greyscale-weather .weather:focus-within {
+      opacity: 1;
+      filter: brightness(1.2);
+    }
+
+    body.greyscale-weather .weather-main {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 14px;
+      align-items: end;
+      letter-spacing: 0.02em;
+      text-transform: none;
+    }
+
+    body.greyscale-weather #place {
+      justify-self: start;
+      color: rgba(220, 220, 220, 0.72);
+      font-size: clamp(1rem, 2vw, 1.35rem);
+      letter-spacing: -0.02em;
+      text-transform: none;
+    }
+
+    body.greyscale-weather #tempNow {
+      color: rgba(235, 235, 235, 0.86);
+      font-size: clamp(1.75rem, 4vw, 3.2rem);
+      font-weight: 520;
+      letter-spacing: -0.06em;
+    }
+
+    body.greyscale-weather #condition {
+      justify-self: end;
+      color: rgba(210, 210, 210, 0.58);
+      font-size: clamp(0.82rem, 1.55vw, 1rem);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    body.greyscale-weather .weather-hero {
+      position: absolute;
+      left: 50%;
+      top: 44%;
+      z-index: 1;
+      display: block;
+      font-size: clamp(8rem, 20vw, 14rem);
+      line-height: 1;
+      transform: translate(-50%, -50%);
+      filter: grayscale(1) brightness(1.18) contrast(0.78) drop-shadow(0 16px 22px rgba(0, 0, 0, 0.58));
+      opacity: 0.42;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    body.greyscale-weather .forecast {
+      position: relative;
+      z-index: 2;
+      margin-top: 4px;
+    }
+
+    body.greyscale-weather .weather-details {
+      position: relative;
+      z-index: 2;
+    }
+
+    @media (orientation: portrait) {
+      body.greyscale-weather .weather {
+        min-height: 150px;
+        margin-bottom: max(18px, env(safe-area-inset-bottom));
+      }
+
+      body.greyscale-weather .weather-main {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        text-align: center;
+      }
+
+      body.greyscale-weather #place,
+      body.greyscale-weather #condition {
+        justify-self: center;
+      }
+    }
+
+    body.classic-dark {
+      --bg: #080808;
+      --card: #f2f2f2;
+      --card-top: #fbfbfb;
+      --card-bottom: #dedede;
+      --split: rgba(12, 12, 12, 0.42);
+      --digit: rgba(25, 25, 25, 0.94);
+      --seconds-digit: rgba(30, 30, 30, 0.58);
+      background:
+        radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.08), transparent 34%),
+        #080808;
+    }
+
+    body.classic-dark .screen {
+      grid-template-rows: auto;
+      align-content: center;
+      justify-content: center;
+    }
+
+    body.classic-dark .clock-wrap {
+      position: relative;
+      width: min(940px, 94vw);
+      min-height: 680px;
+      display: block;
+      padding: 72px 58px 42px;
+      transform: scale(var(--clock-scale));
+      transform-origin: center;
+      border-radius: 8px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.01)),
+        #161616;
+      border: 1px solid rgba(255, 255, 255, 0.045);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.04),
+        0 32px 90px rgba(0, 0, 0, 0.68);
+    }
+
+    body.classic-dark .clock-wrap::before {
+      content: "";
+      position: absolute;
+      left: 54px;
+      right: 54px;
+      bottom: 48px;
+      height: 370px;
+      border-radius: 20px;
+      background:
+        radial-gradient(circle at 50% 18%, rgba(255,255,255,0.13), transparent 38%),
+        linear-gradient(180deg, rgba(62, 65, 78, 0.96), rgba(22, 24, 30, 0.98));
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.16),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.62),
+        0 12px 32px rgba(0, 0, 0, 0.66);
+    }
+
+    body.classic-dark .clock-wrap::after {
+      content: "";
+      position: absolute;
+      left: 42px;
+      right: 42px;
+      top: 118px;
+      height: 78px;
+      border-radius: 17px;
+      background: linear-gradient(180deg, rgba(105, 108, 124, 0.72), rgba(45, 48, 60, 0.72));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      opacity: 0.58;
+    }
+
+    body.classic-dark .clock {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 42px;
+      transform: none;
+    }
+
+    body.classic-dark .flip-card {
+      width: 292px;
+      height: 368px;
+      border-radius: 16px;
+      background: linear-gradient(180deg, #fbfbfb 0%, #f4f4f4 49%, #d8d8d8 50%, #f3f3f3 100%);
+      border: 2px solid rgba(20, 20, 20, 0.44);
+      box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.96),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.11),
+        0 3px 0 rgba(255, 255, 255, 0.62),
+        0 14px 21px rgba(0, 0, 0, 0.52);
+    }
+
+    body.classic-dark .flip-card::before {
+      background: linear-gradient(180deg, rgba(255,255,255,0.72), rgba(255,255,255,0.06) 60%, transparent);
+    }
+
+    body.classic-dark .flip-card::after {
+      background: linear-gradient(0deg, rgba(0,0,0,0.075), transparent 66%);
+    }
+
+    body.classic-dark .split-line {
+      height: 3px;
+      background: rgba(0, 0, 0, 0.46);
+      box-shadow: 0 -1px 0 rgba(255,255,255,0.9), 0 1px 0 rgba(255,255,255,0.5);
+    }
+
+    body.classic-dark .number,
+    body.classic-dark .flip-top,
+    body.classic-dark .flip-bottom {
+      color: rgba(24, 24, 24, 0.94);
+      font-family: var(--time-font);
+      font-size: 17.4rem;
+      line-height: 0.88;
+      font-weight: 400;
+      letter-spacing: -0.1em;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.72);
+    }
+
+    body.classic-dark .number {
+      transform: translateX(-0.04em) translateY(-0.005em) scaleX(0.72) scaleY(1.08);
+    }
+
+    body.classic-dark .flip-top span,
+    body.classic-dark .flip-bottom span {
+      transform: translateX(-0.04em) translateY(-0.005em) scaleX(0.72) scaleY(1.08);
+    }
+
+    body.classic-dark .period {
+      left: 26px;
+      bottom: 26px;
+      color: rgba(35, 35, 35, 0.62);
+      font-size: 2rem;
+      font-weight: 760;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.72);
+    }
+
+    body.classic-dark .seconds-card {
+      right: -18px;
+      bottom: -18px;
+      width: 96px;
+      height: 96px;
+      border-radius: 10px;
+      opacity: 0.94;
+    }
+
+    body.classic-dark .seconds-card .number,
+    body.classic-dark .seconds-card .flip-top,
+    body.classic-dark .seconds-card .flip-bottom {
+      font-size: 5rem;
+      color: rgba(24, 24, 24, 0.58);
+    }
+
+    body.classic-dark .date {
+      position: absolute;
+      z-index: 6;
+      right: 80px;
+      bottom: 160px;
+      color: white;
+      font-size: 2rem;
+      font-weight: 520;
+      letter-spacing: -0.04em;
+      text-transform: none;
+      text-align: right;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.82);
+    }
+
+    body.classic-dark .weather {
+      position: absolute;
+      z-index: 7;
+      left: 80px;
+      right: 80px;
+      bottom: 76px;
+      width: auto;
+      margin: 0;
+      display: block;
+      text-align: left;
+      color: white;
+      opacity: 1;
+      filter: none;
+      pointer-events: auto;
+    }
+
+    body.classic-dark .weather-main {
+      position: relative;
+      z-index: 4;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: end;
+      gap: 18px;
+      text-transform: none;
+      letter-spacing: -0.04em;
+    }
+
+    body.classic-dark #place {
+      justify-self: start;
+      color: white;
+      font-size: 2rem;
+      line-height: 1;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.84);
+    }
+
+    body.classic-dark #tempNow {
+      justify-self: start;
+      color: white;
+      font-size: 2.15rem;
+      font-weight: 430;
+      letter-spacing: -0.05em;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.84);
+    }
+
+    body.classic-dark #condition {
+      justify-self: end;
+      color: rgba(255, 255, 255, 0.86);
+      font-size: 1.15rem;
+      letter-spacing: 0;
+      text-transform: none;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.84);
+    }
+
+    body.classic-dark .forecast,
+    body.classic-dark .weather-details,
+    body.classic-dark .weather-hero {
+      display: none;
+    }
+
+    body.classic-dark .weather-scene {
+      position: absolute;
+      z-index: 2;
+      left: 50%;
+      bottom: -52px;
+      width: 360px;
+      height: 248px;
+      display: block;
+      transform: translateX(-50%);
+      filter: grayscale(1) drop-shadow(0 18px 18px rgba(0, 0, 0, 0.62));
+      pointer-events: none;
+    }
+
+    body.classic-dark.classic-inverted .flip-card {
+      background: linear-gradient(180deg, #202020 0%, #151515 49%, #050505 50%, #171717 100%);
+      border-color: rgba(255, 255, 255, 0.12);
+      box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.06),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.75),
+        0 3px 0 rgba(255, 255, 255, 0.035),
+        0 14px 21px rgba(0, 0, 0, 0.62);
+    }
+
+    body.classic-dark.classic-inverted .flip-card::before {
+      background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.015) 60%, transparent);
+    }
+
+    body.classic-dark.classic-inverted .flip-card::after {
+      background: linear-gradient(0deg, rgba(0,0,0,0.24), transparent 66%);
+    }
+
+    body.classic-dark.classic-inverted .split-line {
+      background: rgba(0, 0, 0, 0.82);
+      box-shadow: 0 -1px 0 rgba(255,255,255,0.06), 0 1px 0 rgba(255,255,255,0.035);
+    }
+
+    body.classic-dark.classic-inverted .number,
+    body.classic-dark.classic-inverted .flip-top,
+    body.classic-dark.classic-inverted .flip-bottom {
+      color: rgba(238, 238, 238, 0.9);
+      text-shadow: 0 1px 0 rgba(255,255,255,0.04), 0 10px 24px rgba(0,0,0,0.52);
+    }
+
+    body.classic-dark.classic-inverted .period,
+    body.classic-dark.classic-inverted .seconds-card .number,
+    body.classic-dark.classic-inverted .seconds-card .flip-top,
+    body.classic-dark.classic-inverted .seconds-card .flip-bottom {
+      color: rgba(238, 238, 238, 0.62);
+      text-shadow: 0 1px 0 rgba(255,255,255,0.04), 0 8px 18px rgba(0,0,0,0.5);
+    }
+
+    .scene-sun {
+      position: absolute;
+      left: 118px;
+      top: 20px;
+      width: 162px;
+      height: 162px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 34% 30%, rgba(255,255,255,0.92), rgba(218,218,218,0.82) 34%, rgba(150,150,150,0.84) 72%);
+      box-shadow:
+        0 0 26px rgba(255, 255, 255, 0.32),
+        0 0 68px rgba(255, 255, 255, 0.16);
+      animation: weatherFloat 5.8s ease-in-out infinite;
+    }
+
+    .scene-cloud {
+      position: absolute;
+      filter: blur(0.2px);
+      animation: cloudDrift 7.5s ease-in-out infinite;
+    }
+
+    .scene-cloud span {
+      position: absolute;
+      display: block;
+      border-radius: 999px;
+      background:
+        radial-gradient(circle at 34% 28%, rgba(255,255,255,0.96), rgba(202,202,202,0.9) 52%, rgba(128,128,128,0.86));
+      box-shadow:
+        inset -8px -10px 16px rgba(0, 0, 0, 0.14),
+        0 10px 20px rgba(0, 0, 0, 0.22);
+    }
+
+    .scene-cloud-main {
+      left: 42px;
+      top: 110px;
+      width: 210px;
+      height: 94px;
+    }
+
+    .scene-cloud-main span:nth-child(1) { left: 8px; top: 38px; width: 110px; height: 54px; }
+    .scene-cloud-main span:nth-child(2) { left: 62px; top: 12px; width: 92px; height: 86px; }
+    .scene-cloud-main span:nth-child(3) { left: 118px; top: 34px; width: 96px; height: 58px; }
+    .scene-cloud-main span:nth-child(4) { left: 34px; top: 64px; width: 160px; height: 40px; }
+
+    .scene-cloud-soft {
+      left: 24px;
+      top: 142px;
+      width: 164px;
+      height: 70px;
+      opacity: 0.55;
+      animation-delay: -2.2s;
+    }
+
+    .scene-cloud-soft span:nth-child(1) { left: 4px; top: 28px; width: 84px; height: 40px; }
+    .scene-cloud-soft span:nth-child(2) { left: 54px; top: 10px; width: 70px; height: 62px; }
+    .scene-cloud-soft span:nth-child(3) { left: 98px; top: 34px; width: 66px; height: 36px; }
+
+    .scene-rain,
+    .scene-snow,
+    .scene-bolt {
+      display: none;
+    }
+
+    .scene-rain i,
+    .scene-snow i {
+      position: absolute;
+      display: block;
+    }
+
+    .scene-rain {
+      position: absolute;
+      left: 98px;
+      top: 174px;
+      width: 140px;
+      height: 54px;
+    }
+
+    .scene-rain i {
+      width: 3px;
+      height: 26px;
+      border-radius: 99px;
+      background: rgba(220, 220, 220, 0.72);
+      transform: rotate(16deg);
+      animation: rainFall 780ms linear infinite;
+    }
+
+    .scene-rain i:nth-child(1) { left: 4px; animation-delay: -100ms; }
+    .scene-rain i:nth-child(2) { left: 34px; animation-delay: -330ms; }
+    .scene-rain i:nth-child(3) { left: 66px; animation-delay: -20ms; }
+    .scene-rain i:nth-child(4) { left: 94px; animation-delay: -500ms; }
+    .scene-rain i:nth-child(5) { left: 122px; animation-delay: -220ms; }
+
+    .scene-snow {
+      position: absolute;
+      left: 92px;
+      top: 166px;
+      width: 155px;
+      height: 70px;
+    }
+
+    .scene-snow i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(240, 240, 240, 0.86);
+      animation: snowFall 1.9s ease-in-out infinite;
+    }
+
+    .scene-snow i:nth-child(1) { left: 4px; animation-delay: -0.1s; }
+    .scene-snow i:nth-child(2) { left: 38px; animation-delay: -0.8s; }
+    .scene-snow i:nth-child(3) { left: 74px; animation-delay: -1.2s; }
+    .scene-snow i:nth-child(4) { left: 108px; animation-delay: -0.4s; }
+    .scene-snow i:nth-child(5) { left: 140px; animation-delay: -1.5s; }
+
+    .scene-bolt {
+      position: absolute;
+      left: 152px;
+      top: 158px;
+      color: rgba(236, 236, 236, 0.82);
+      font-size: 4.2rem;
+      text-shadow: 0 0 14px rgba(255,255,255,0.32);
+      animation: boltFlash 2.6s steps(1, end) infinite;
+    }
+
+    .scene-clear .scene-cloud,
+    .scene-clear .scene-rain,
+    .scene-clear .scene-snow,
+    .scene-clear .scene-bolt { display: none; }
+    .scene-rainy .scene-rain,
+    .scene-stormy .scene-rain,
+    .scene-stormy .scene-bolt,
+    .scene-snowy .scene-snow { display: block; }
+    .scene-cloudy .scene-sun,
+    .scene-rainy .scene-sun,
+    .scene-snowy .scene-sun,
+    .scene-foggy .scene-sun { opacity: 0.56; }
+    .scene-foggy .scene-cloud { opacity: 0.72; filter: blur(2px); }
+
+    @keyframes weatherFloat {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-7px) scale(1.015); }
+    }
+
+    @keyframes cloudDrift {
+      0%, 100% { transform: translateX(-4px) translateY(0); }
+      50% { transform: translateX(8px) translateY(-3px); }
+    }
+
+    @keyframes rainFall {
+      from { opacity: 0; transform: translateY(-8px) rotate(16deg); }
+      30% { opacity: 0.8; }
+      to { opacity: 0; transform: translateY(34px) rotate(16deg); }
+    }
+
+    @keyframes snowFall {
+      0% { opacity: 0; transform: translateY(-8px) translateX(0); }
+      25% { opacity: 0.85; }
+      100% { opacity: 0; transform: translateY(52px) translateX(14px); }
+    }
+
+    @keyframes boltFlash {
+      0%, 88%, 100% { opacity: 0; }
+      90%, 92% { opacity: 1; }
+      94% { opacity: 0.22; }
+      96% { opacity: 1; }
+    }
+
+    @media (max-width: 980px) {
+      body.classic-dark .clock-wrap {
+        transform: scale(calc(var(--clock-scale) * 0.78));
+      }
+    }
+
+    .flip-card[data-unit="minutes"] .number,
+    .flip-card[data-unit="minutes"] .flip-top,
+    .flip-card[data-unit="minutes"] .flip-bottom {
+      letter-spacing: -0.035em;
+    }
+
+    .period {
+      font-family: var(--time-font);
+      position: absolute;
+      left: calc(clamp(24px, 5vw, 46px) * var(--clock-scale));
+      bottom: calc(clamp(24px, 5vw, 42px) * var(--clock-scale));
+      z-index: 9;
+      color: rgba(190, 190, 190, 0.82);
+      font-size: calc(clamp(2rem, 6vw, 4.2rem) * var(--clock-scale));
+      line-height: 1;
+      font-weight: 690;
+      letter-spacing: -0.045em;
+      user-select: none;
+    }
+
+    @keyframes flipTop {
+      to { transform: rotateX(-90deg); }
+    }
+
+    @keyframes flipBottom {
+      to { transform: rotateX(0); }
+    }
+
+    .date {
+      color: var(--quiet);
+      font-size: clamp(0.72rem, 1.35vw, 0.9rem);
+      font-weight: 520;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    .weather {
+      width: min(520px, 92vw);
+      margin-bottom: clamp(20px, 4vh, 42px);
+      display: grid;
+      gap: 10px;
+      color: var(--quiet);
+      text-align: center;
+      opacity: 0.58;
+      transition: opacity 180ms ease, filter 180ms ease, color 180ms ease;
+    }
+
+    .weather:hover,
+    .weather:focus-within {
+      opacity: 1;
+      color: rgba(170, 170, 170, 0.68);
+      filter: brightness(1.55);
+    }
+
+    .weather:hover .weather-main strong,
+    .weather:focus-within .weather-main strong {
+      color: rgba(190, 190, 190, 0.82);
+    }
+
+    .weather:hover .forecast span,
+    .weather:focus-within .forecast span {
+      color: rgba(155, 155, 155, 0.52);
+    }
+
+    .weather-emoji {
+      display: inline-block;
+      margin: 0 0.16em;
+      filter: grayscale(1) brightness(0.74) contrast(0.9);
+      opacity: 0.82;
+    }
+
+    .weather:hover .weather-emoji,
+    .weather:focus-within .weather-emoji {
+      filter: grayscale(1) brightness(1.05) contrast(0.94);
+      opacity: 1;
+    }
+
+    .weather-main {
+      display: flex;
+      justify-content: center;
+      align-items: baseline;
+      gap: 12px;
+      font-size: clamp(0.78rem, 1.6vw, 0.96rem);
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+    }
+
+    .weather-main strong {
+      color: var(--quiet-strong);
+      font-size: clamp(1.05rem, 2.5vw, 1.45rem);
+      font-weight: 620;
+      letter-spacing: 0.02em;
+    }
+
+    .forecast {
+      display: flex;
+      justify-content: center;
+      gap: clamp(12px, 3vw, 24px);
+      font-size: clamp(0.64rem, 1.3vw, 0.78rem);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .forecast span {
+      color: rgba(118, 118, 118, 0.28);
+    }
+
+    .settings-menu {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 20;
+      display: grid;
+      justify-items: end;
+      gap: 10px;
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 220ms ease, transform 220ms ease;
+    }
+
+    .settings-menu.is-idle:not(.open) {
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+    }
+
+    .menu-toggle {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      font-size: 1.15rem;
+      line-height: 1;
+      opacity: 0.34;
+    }
+
+    .settings-menu.open .menu-toggle,
+    .menu-toggle:hover,
+    .menu-toggle:focus-visible {
+      opacity: 0.88;
+    }
+
+    .controls {
+      display: grid;
+      gap: 8px;
+      justify-items: stretch;
+      min-width: min(290px, calc(100vw - 36px));
+      padding: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 22px;
+      background: rgba(3, 3, 3, 0.82);
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(18px);
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .settings-menu.open .controls {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .slider-control {
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 9px;
+      padding: 7px 11px;
+      border: 1px solid rgba(255, 255, 255, 0.075);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.035);
+      color: rgba(170, 170, 170, 0.7);
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .slider-control input {
+      width: 104px;
+      accent-color: rgba(190, 190, 190, 0.62);
+      cursor: pointer;
+    }
+
+    .slider-control select {
+      max-width: 124px;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: rgba(190, 190, 190, 0.72);
+      font: inherit;
+      font-size: 0.72rem;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+    }
+
+    .slider-control select option {
+      background: #080808;
+      color: #c8c8c8;
+    }
+
+    .slider-value {
+      min-width: 34px;
+      text-align: right;
+      color: rgba(170, 170, 170, 0.54);
+      font-variant-numeric: tabular-nums;
+    }
+
+    button {
+      appearance: none;
+      min-height: 34px;
+      border: 1px solid rgba(255, 255, 255, 0.075);
+      background: rgba(255, 255, 255, 0.035);
+      color: rgba(170, 170, 170, 0.7);
+      border-radius: 999px;
+      padding: 8px 13px;
+      font: inherit;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    button:hover {
+      color: rgba(205, 205, 205, 0.82);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    #fullscreenToggle {
+      min-width: 116px;
+    }
+
+    body.extra-dim {
+      --screen-brightness: 0.62;
+    }
+
+    body.hide-weather .weather {
+      display: none;
+    }
+
+    body.hide-period .period {
+      display: none;
+    }
+
+    .weather-details {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+      transform: translateY(-4px);
+      transition: max-height 220ms ease, opacity 180ms ease, transform 180ms ease;
+    }
+
+    .weather:hover .weather-details,
+    .weather:focus-within .weather-details {
+      max-height: 80px;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .weather-detail {
+      display: grid;
+      gap: 3px;
+      padding: 8px 6px;
+      border: 1px solid rgba(255, 255, 255, 0.045);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.018);
+    }
+
+    .weather-detail-label {
+      color: rgba(150, 150, 150, 0.4);
+      font-size: 0.58rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .weather-detail-value {
+      color: rgba(170, 170, 170, 0.66);
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (orientation: portrait) {
+      body {
+        padding: clamp(18px, 5vw, 46px);
+      }
+
+      .screen {
+        grid-template-rows: 1fr auto;
+      }
+
+      .clock-wrap {
+        width: 100%;
+        gap: clamp(18px, 3.5vh, 34px);
+        transform: translateY(-1vh);
+      }
+
+      .clock {
+        width: 100%;
+        flex-direction: column;
+        gap: clamp(20px, 4vh, 52px);
+      }
+
+      .flip-card {
+        width: min(90vw, 740px);
+        height: min(90vw, 740px);
+        border-radius: clamp(34px, 7vw, 58px);
+      }
+
+      .number,
+      .flip-top,
+      .flip-bottom {
+        font-size: min(70vw, 36rem);
+        line-height: 0.78;
+      }
+
+      .period {
+        left: min(9vw, 72px);
+        bottom: min(9vw, 72px);
+        font-size: min(8vw, 4.4rem);
+      }
+
+      .seconds-card {
+        right: calc(min(-3vw, -14px) * var(--clock-scale));
+        bottom: calc(min(-3vw, -14px) * var(--clock-scale));
+        width: calc(min(27vw, 150px) * var(--clock-scale));
+        height: calc(min(27vw, 150px) * var(--clock-scale));
+        border-radius: calc(18px * var(--clock-scale));
+      }
+
+      .seconds-card .number,
+      .seconds-card .flip-top,
+      .seconds-card .flip-bottom {
+        font-size: calc(min(19vw, 8.8rem) * var(--clock-scale));
+      }
+
+      .date {
+        font-size: clamp(0.82rem, 2.35vw, 1.25rem);
+      }
+
+      .weather {
+        margin-bottom: max(18px, env(safe-area-inset-bottom));
+      }
+    }
+
+    @media (max-width: 720px) and (orientation: landscape) {
+      .clock {
+        gap: 14px;
+      }
+
+      .flip-card {
+        width: min(42vw, 250px);
+        height: min(42vw, 250px);
+        border-radius: 17px;
+      }
+
+      .number,
+      .flip-top,
+      .flip-bottom {
+        font-size: min(27vw, 16rem);
+      }
+
+      .seconds-card {
+        width: calc(min(14vw, 78px) * var(--clock-scale));
+        height: calc(min(14vw, 78px) * var(--clock-scale));
+      }
+
+      .seconds-card .number,
+      .seconds-card .flip-top,
+      .seconds-card .flip-bottom {
+        font-size: calc(min(10.5vw, 4.8rem) * var(--clock-scale));
+      }
+
+      .forecast {
+        gap: 10px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 1ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body class="hide-seconds">
+  <main class="screen" aria-label="Minimal dark flip clock with date and weather">
+    <section class="clock-wrap">
+      <section class="clock" aria-label="Current 12 hour time">
+        <div class="flip-card" data-unit="hours" aria-label="Hour">
+          <div class="number">12</div>
+          <div class="period" id="periodText">AM</div>
+          <div class="split-line"></div>
+        </div>
+
+        <div class="minute-stack">
+          <div class="flip-card" data-unit="minutes" aria-label="Minute">
+            <div class="number">00</div>
+            <div class="split-line"></div>
+          </div>
+
+          <div class="flip-card seconds-card" data-unit="seconds" aria-label="Second">
+            <div class="number">00</div>
+            <div class="split-line"></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="date" id="dateText">Loading date</div>
+    </section>
+
+    <section class="weather" aria-label="Weather forecast">
+      <div class="weather-main">
+        <span id="place">Finding forecast</span>
+        <strong id="tempNow">--°</strong>
+        <span id="condition">Weather</span>
+      </div>
+      <div class="weather-hero" id="weatherHeroIcon" aria-hidden="true">☁️</div>
+      <div class="weather-scene scene-cloudy" id="weatherScene" aria-hidden="true">
+        <div class="scene-sun"></div>
+        <div class="scene-cloud scene-cloud-main">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div class="scene-cloud scene-cloud-soft">
+          <span></span><span></span><span></span>
+        </div>
+        <div class="scene-rain"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="scene-snow"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="scene-bolt">ϟ</div>
+      </div>
+      <div class="forecast" id="forecast"></div>
+      <div class="weather-details" id="weatherDetails" aria-label="Detailed weather on hover"></div>
+    </section>
+  </main>
+
+  <div class="settings-menu" id="settingsMenu">
+    <button type="button" class="menu-toggle" id="menuToggle" aria-label="Open settings" aria-expanded="false">☰</button>
+    <div class="controls" id="controlsPanel" aria-label="Display controls">
+    <label class="slider-control" for="dimSlider">
+      Dim
+      <input type="range" id="dimSlider" min="25" max="100" value="100" aria-label="Dimness" />
+      <span class="slider-value" id="dimValue">100%</span>
+    </label>
+    <label class="slider-control" for="modeSelect">
+      Mode
+      <select id="modeSelect" aria-label="Clock mode">
+        <option value="minimal" selected>Minimal</option>
+        <option value="minimal-animated">Minimal - Animated</option>
+        <option value="greyscale-weather">Greyscale Weather</option>
+        <option value="classic-htc">Classic - HTC</option>
+        <option value="classic-dark">Classic Dark</option>
+      </select>
+    </label>
+    <label class="slider-control" for="clockSizeSlider">
+      Size
+      <input type="range" id="clockSizeSlider" min="70" max="300" value="100" aria-label="Clock size" />
+      <span class="slider-value" id="clockSizeValue">100%</span>
+    </label>
+    <label class="slider-control" for="fontSelect">
+      Font
+      <select id="fontSelect" aria-label="Clock font">
+        <option value="Aptos, Calibri, sans-serif" selected>Aptos</option>
+        <option value="Calibri, Aptos, sans-serif">Calibri</option>
+        <option value="Candara, Aptos, sans-serif">Candara</option>
+        <option value="Verdana, Aptos, sans-serif">Verdana</option>
+        <option value="Tahoma, Aptos, sans-serif">Tahoma</option>
+        <option value="'Trebuchet MS', Aptos, sans-serif">Trebuchet MS</option>
+        <option value="Corbel, Aptos, sans-serif">Corbel</option>
+        <option value="Cambria, Aptos, serif">Cambria</option>
+        <option value="Consolas, Aptos, monospace">Consolas</option>
+      </select>
+    </label>
+    <button type="button" id="weatherToggle">Weather</button>
+      <button type="button" id="periodToggle" aria-pressed="false">Hide AM/PM</button>
+      <button type="button" id="secondsToggle" aria-pressed="false">Show seconds</button>
+    <button type="button" id="fullscreenToggle" aria-pressed="false">Fullscreen</button>
+    <label class="slider-control" for="soundSelect">
+      Sound
+      <select id="soundSelect" aria-label="Flip sound effect">
+        <option value="classic" selected>Classic flip</option>
+        <option value="soft">Soft muted</option>
+        <option value="sharp">Sharp click</option>
+        <option value="wood">Wood clack</option>
+        <option value="mechanical">Mechanical tick</option>
+        <option value="deep">Deep thock</option>
+        <option value="paper">Paper flap</option>
+        <option value="double">Double click</option>
+        <option value="snap">Light snap</option>
+        <option value="relay">Vintage relay</option>
+      </select>
+    </label>
+    <button type="button" id="soundToggle" aria-pressed="false">Sound off</button>
+    </div>
+  </div>
+
+  <script>
+    const cards = [...document.querySelectorAll('.flip-card')];
+    const clock = document.querySelector('.clock');
+    const dateText = document.getElementById('dateText');
+    const periodText = document.getElementById('periodText');
+    const place = document.getElementById('place');
+    const condition = document.getElementById('condition');
+    const tempNow = document.getElementById('tempNow');
+    const forecast = document.getElementById('forecast');
+    const weatherDetails = document.getElementById('weatherDetails');
+    const weatherHeroIcon = document.getElementById('weatherHeroIcon');
+    const weatherScene = document.getElementById('weatherScene');
+    const dimSlider = document.getElementById('dimSlider');
+    const dimValue = document.getElementById('dimValue');
+    const modeSelect = document.getElementById('modeSelect');
+    const fontSelect = document.getElementById('fontSelect');
+    const clockSizeSlider = document.getElementById('clockSizeSlider');
+    const clockSizeValue = document.getElementById('clockSizeValue');
+    const settingsMenu = document.getElementById('settingsMenu');
+    const menuToggle = document.getElementById('menuToggle');
+    const weatherToggle = document.getElementById('weatherToggle');
+    const periodToggle = document.getElementById('periodToggle');
+    const secondsToggle = document.getElementById('secondsToggle');
+    const fullscreenToggle = document.getElementById('fullscreenToggle');
+    const soundToggle = document.getElementById('soundToggle');
+    const soundSelect = document.getElementById('soundSelect');
+
+    let audioContext = null;
+    let soundEnabled = false;
+    let hasSyncedInitialTime = false;
+    let tickTimer = null;
+    let controlsIdleTimer = null;
+    let cursorIdleTimer = null;
+    let lastWeatherDetails = null;
+
+    const weatherCodes = {
+      0: ['Clear', '☀️'],
+      1: ['Mostly clear', '🌤️'],
+      2: ['Partly cloudy', '⛅'],
+      3: ['Cloudy', '☁️'],
+      45: ['Fog', '🌫️'],
+      48: ['Fog', '🌫️'],
+      51: ['Drizzle', '🌦️'],
+      53: ['Drizzle', '🌦️'],
+      55: ['Drizzle', '🌧️'],
+      56: ['Drizzle', '🌧️'],
+      57: ['Drizzle', '🌧️'],
+      61: ['Rain', '🌧️'],
+      63: ['Rain', '🌧️'],
+      65: ['Heavy rain', '🌧️'],
+      66: ['Freezing rain', '🌧️'],
+      67: ['Freezing rain', '🌧️'],
+      71: ['Snow', '🌨️'],
+      73: ['Snow', '🌨️'],
+      75: ['Heavy snow', '❄️'],
+      77: ['Snow', '❄️'],
+      80: ['Showers', '🌦️'],
+      81: ['Showers', '🌦️'],
+      82: ['Heavy showers', '🌧️'],
+      85: ['Snow showers', '🌨️'],
+      86: ['Snow showers', '🌨️'],
+      95: ['Thunderstorm', '⛈️'],
+      96: ['Thunderstorm', '⛈️'],
+      99: ['Thunderstorm', '⛈️']
+    };
+
+    const pad = value => String(value).padStart(2, '0');
+
+    function toTwelveHour(hour24) {
+      const hour = hour24 % 12 || 12;
+      return pad(hour);
+    }
+
+    function updateDate(now = new Date()) {
+      dateText.textContent = new Intl.DateTimeFormat(undefined, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric'
+      }).format(now);
+    }
+
+    function makeFlipLayer(className, value) {
+      const layer = document.createElement('div');
+      layer.className = className;
+      const span = document.createElement('span');
+      span.textContent = value;
+      layer.appendChild(span);
+      return layer;
+    }
+
+    function ensureAudioContext() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!audioContext) audioContext = new AudioCtx();
+      if (audioContext.state === 'suspended') audioContext.resume();
+      return audioContext;
+    }
+
+    function playFlipSound() {
+      if (!soundEnabled) return;
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+
+      const preset = soundSelect.value;
+      const now = ctx.currentTime;
+
+      const makeGain = (start, peak, attack, release) => {
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak), start + attack);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + release);
+        gain.connect(ctx.destination);
+        return gain;
+      };
+
+      const playTone = ({ delay = 0, type = 'triangle', freq = 110, endFreq = freq, volume = 0.12, attack = 0.006, release = 0.14 }) => {
+        const start = now + delay;
+        const osc = ctx.createOscillator();
+        const gain = makeGain(start, volume, attack, release);
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, start);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(1, endFreq), start + release * 0.75);
+        osc.connect(gain);
+        osc.start(start);
+        osc.stop(start + release + 0.025);
+      };
+
+      const playNoise = ({ delay = 0, duration = 0.1, volume = 0.06, frequency = 900, q = 0.9, attack = 0.004, decayPower = 2.1 }) => {
+        const start = now + delay;
+        const length = Math.floor(ctx.sampleRate * duration);
+        const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+        const channel = buffer.getChannelData(0);
+
+        for (let i = 0; i < length; i += 1) {
+          channel[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decayPower);
+        }
+
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(frequency, start);
+        filter.Q.setValueAtTime(q, start);
+
+        const gain = makeGain(start, volume, attack, duration);
+        source.connect(filter);
+        filter.connect(gain);
+        source.start(start);
+        source.stop(start + duration + 0.02);
+      };
+
+      const sounds = {
+        classic: () => {
+          playTone({ freq: 118, endFreq: 74, volume: 0.18, release: 0.18 });
+          playNoise({ duration: 0.13, volume: 0.09, frequency: 900 });
+          playTone({ delay: 0.105, type: 'sine', freq: 92, volume: 0.055, release: 0.135 });
+        },
+        soft: () => {
+          playTone({ type: 'sine', freq: 86, endFreq: 62, volume: 0.065, attack: 0.01, release: 0.22 });
+          playNoise({ duration: 0.18, volume: 0.035, frequency: 620, q: 0.7, decayPower: 2.8 });
+        },
+        sharp: () => {
+          playTone({ type: 'square', freq: 260, endFreq: 150, volume: 0.08, attack: 0.002, release: 0.055 });
+          playNoise({ duration: 0.045, volume: 0.12, frequency: 1800, q: 1.5, attack: 0.002, decayPower: 3.2 });
+        },
+        wood: () => {
+          playTone({ type: 'triangle', freq: 155, endFreq: 82, volume: 0.13, release: 0.13 });
+          playTone({ delay: 0.035, type: 'sine', freq: 110, endFreq: 76, volume: 0.075, release: 0.16 });
+          playNoise({ duration: 0.09, volume: 0.055, frequency: 420, q: 0.8 });
+        },
+        mechanical: () => {
+          playTone({ type: 'square', freq: 190, endFreq: 130, volume: 0.075, release: 0.055 });
+          playTone({ delay: 0.07, type: 'square', freq: 150, endFreq: 105, volume: 0.06, release: 0.06 });
+          playNoise({ delay: 0.01, duration: 0.07, volume: 0.07, frequency: 1100, q: 1.3 });
+        },
+        deep: () => {
+          playTone({ type: 'sine', freq: 72, endFreq: 46, volume: 0.16, attack: 0.009, release: 0.2 });
+          playNoise({ duration: 0.11, volume: 0.055, frequency: 300, q: 0.6, decayPower: 2.4 });
+        },
+        paper: () => {
+          playNoise({ duration: 0.19, volume: 0.085, frequency: 1350, q: 0.55, attack: 0.006, decayPower: 1.4 });
+          playTone({ delay: 0.12, type: 'triangle', freq: 105, endFreq: 82, volume: 0.045, release: 0.09 });
+        },
+        double: () => {
+          playTone({ freq: 150, endFreq: 100, volume: 0.12, release: 0.075 });
+          playNoise({ duration: 0.055, volume: 0.08, frequency: 1050 });
+          playTone({ delay: 0.115, freq: 128, endFreq: 82, volume: 0.1, release: 0.085 });
+          playNoise({ delay: 0.11, duration: 0.06, volume: 0.06, frequency: 800 });
+        },
+        snap: () => {
+          playTone({ type: 'triangle', freq: 320, endFreq: 180, volume: 0.055, attack: 0.002, release: 0.045 });
+          playNoise({ duration: 0.035, volume: 0.09, frequency: 2200, q: 1.8, attack: 0.001, decayPower: 3.5 });
+        },
+        relay: () => {
+          playTone({ type: 'square', freq: 130, endFreq: 95, volume: 0.09, release: 0.07 });
+          playTone({ delay: 0.075, type: 'square', freq: 95, endFreq: 70, volume: 0.08, release: 0.09 });
+          playNoise({ delay: 0.015, duration: 0.12, volume: 0.06, frequency: 700, q: 1.1 });
+        }
+      };
+
+      sounds[preset]?.();
+    }
+
+    function setCard(card, nextValue) {
+      const number = card.querySelector('.number');
+      const current = number.textContent;
+      if (current === nextValue) return false;
+
+      card.classList.remove('flipping');
+      card.querySelectorAll('.flip-top, .flip-bottom').forEach(layer => layer.remove());
+
+      const top = makeFlipLayer('flip-top', current);
+      const bottom = makeFlipLayer('flip-bottom', nextValue);
+      card.append(top, bottom);
+
+      // Update the real value immediately. The animated layers are now only a visual overlay,
+      // which keeps the clock from feeling delayed when the minute changes.
+      number.textContent = nextValue;
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => card.classList.add('flipping'));
+      });
+
+      const flipDuration = card.classList.contains('seconds-card') ? 310 : 660;
+      window.setTimeout(() => {
+        card.classList.remove('flipping');
+        top.remove();
+        bottom.remove();
+      }, flipDuration);
+
+      return true;
+    }
+
+    function tick() {
+      const now = new Date();
+      const secondsVisible = !document.body.classList.contains('hide-seconds');
+      const time = {
+        hours: toTwelveHour(now.getHours()),
+        minutes: pad(now.getMinutes()),
+        seconds: pad(now.getSeconds())
+      };
+      periodText.textContent = now.getHours() >= 12 ? 'PM' : 'AM';
+
+      let changed = false;
+      let mainClockChanged = false;
+      cards.forEach(card => {
+        if (card.dataset.unit === 'seconds' && !secondsVisible) return;
+        const didChange = setCard(card, time[card.dataset.unit]);
+        changed = changed || didChange;
+        mainClockChanged = mainClockChanged || (didChange && card.dataset.unit !== 'seconds');
+      });
+      if (mainClockChanged && hasSyncedInitialTime) playFlipSound();
+      hasSyncedInitialTime = true;
+      updateDate(now);
+
+      const millisecondsUntilNextTick = secondsVisible
+        ? Math.max(0, 1000 - now.getMilliseconds())
+        : Math.max(0, (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 20);
+      window.clearTimeout(tickTimer);
+      tickTimer = window.setTimeout(tick, millisecondsUntilNextTick);
+    }
+
+    function roundTemp(value) {
+      return Number.isFinite(value) ? Math.round(value) : '--';
+    }
+
+    function roundValue(value) {
+      return Number.isFinite(value) ? Math.round(value) : '--';
+    }
+
+    function weatherText(code) {
+      return weatherCodes[code] || ['Unknown', '☁️'];
+    }
+
+    function weatherSceneClass(code) {
+      if ([0, 1].includes(code)) return 'scene-clear';
+      if ([45, 48].includes(code)) return 'scene-foggy';
+      if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'scene-rainy';
+      if ([71, 73, 75, 77, 85, 86].includes(code)) return 'scene-snowy';
+      if ([95, 96, 99].includes(code)) return 'scene-stormy';
+      return 'scene-cloudy';
+    }
+
+    function renderWeatherDetails(data) {
+      const current = data.current || {};
+      const daily = data.daily || {};
+      const details = [
+        ['Feels', `${roundTemp(current.apparent_temperature)}°`],
+        ['Humidity', `${roundValue(current.relative_humidity_2m)}%`],
+        ['Wind', `${roundValue(current.wind_speed_10m)} mph`],
+        ['Rain', `${roundValue(daily.precipitation_probability_max?.[0])}%`]
+      ];
+
+      lastWeatherDetails = details;
+      weatherDetails.innerHTML = details.map(([label, value]) => `
+        <div class="weather-detail">
+          <div class="weather-detail-label">${label}</div>
+          <div class="weather-detail-value">${value}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderForecast(data, label) {
+      const current = data.current || data.current_weather;
+      const code = current.weather_code ?? current.weathercode;
+      const temperature = current.temperature_2m ?? current.temperature;
+      const today = weatherText(code);
+
+      place.textContent = label;
+      condition.textContent = today[0];
+      tempNow.textContent = `${roundTemp(temperature)}°`;
+      weatherHeroIcon.textContent = today[1];
+      weatherScene.className = `weather-scene ${weatherSceneClass(code)}`;
+      forecast.innerHTML = '';
+      renderWeatherDetails(data);
+
+      data.daily.time.slice(0, 5).forEach((isoDate, index) => {
+        const date = new Date(`${isoDate}T12:00:00`);
+        const [summary, icon] = weatherText((data.daily.weather_code || data.daily.weathercode)[index]);
+        const dayName = new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(date);
+        const high = roundTemp(data.daily.temperature_2m_max[index]);
+        const low = roundTemp(data.daily.temperature_2m_min[index]);
+
+        const item = document.createElement('span');
+        item.title = summary;
+        item.innerHTML = `${dayName} <span class="weather-emoji" aria-hidden="true">${icon}</span> ${high}/${low}`;
+        forecast.appendChild(item);
+      });
+    }
+
+    async function reverseGeocode(latitude, longitude) {
+      try {
+        const url = new URL('https://geocoding-api.open-meteo.com/v1/reverse');
+        url.search = new URLSearchParams({
+          latitude,
+          longitude,
+          count: 1,
+          language: 'en',
+          format: 'json'
+        });
+
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Reverse geocode failed');
+        const data = await response.json();
+        const result = data.results?.[0];
+        if (!result) return 'Local';
+        return [result.name, result.admin1].filter(Boolean).join(', ');
+      } catch {
+        return 'Local';
+      }
+    }
+
+    async function fetchWeather(latitude, longitude, label = 'Local') {
+      const url = new URL('https://api.open-meteo.com/v1/forecast');
+      url.search = new URLSearchParams({
+        latitude,
+        longitude,
+        current: 'temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m',
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+        temperature_unit: 'fahrenheit',
+        timezone: 'auto',
+        forecast_days: 5
+      });
+
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Forecast unavailable');
+      renderForecast(await response.json(), label);
+    }
+
+    function getLocation() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error('Geolocation is not supported'));
+          return;
+        }
+
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: false,
+          timeout: 7000,
+          maximumAge: 30 * 60 * 1000
+        });
+      });
+    }
+
+    async function loadWeather() {
+      try {
+        const position = await getLocation();
+        const { latitude, longitude } = position.coords;
+        const label = await reverseGeocode(latitude, longitude);
+        await fetchWeather(latitude, longitude, label);
+      } catch {
+        await fetchWeather(40.7128, -74.0060, 'New York');
+      }
+    }
+
+    dimSlider.addEventListener('input', () => {
+      const dimness = Number(dimSlider.value);
+      const brightness = Math.max(0.25, Math.min(1, dimness / 100));
+      document.documentElement.style.setProperty('--screen-brightness', brightness.toFixed(2));
+      dimValue.textContent = `${dimness}%`;
+    });
+
+    modeSelect.addEventListener('change', () => {
+      document.body.classList.toggle('minimal-animated', modeSelect.value === 'minimal-animated');
+      document.body.classList.toggle('greyscale-weather', modeSelect.value === 'greyscale-weather');
+      document.body.classList.toggle('classic-dark', modeSelect.value === 'classic-htc' || modeSelect.value === 'classic-dark');
+      document.body.classList.toggle('classic-inverted', modeSelect.value === 'classic-dark');
+    });
+
+    fontSelect.addEventListener('change', () => {
+      document.documentElement.style.setProperty('--time-font', fontSelect.value);
+    });
+
+    clockSizeSlider.addEventListener('input', () => {
+      const size = Number(clockSizeSlider.value);
+      document.documentElement.style.setProperty('--clock-scale', (size / 100).toFixed(2));
+      clockSizeValue.textContent = `${size}%`;
+    });
+
+    function showSettingsButton() {
+      settingsMenu.classList.remove('is-idle');
+      window.clearTimeout(controlsIdleTimer);
+
+      if (!settingsMenu.classList.contains('open')) {
+        controlsIdleTimer = window.setTimeout(() => {
+          settingsMenu.classList.add('is-idle');
+        }, 3200);
+      }
+    }
+
+    function showCursorTemporarily() {
+      document.body.classList.remove('cursor-idle');
+      window.clearTimeout(cursorIdleTimer);
+
+      cursorIdleTimer = window.setTimeout(() => {
+        if (!settingsMenu.classList.contains('open')) {
+          document.body.classList.add('cursor-idle');
+        }
+      }, 2600);
+    }
+
+    function setMenuOpen(isOpen) {
+      settingsMenu.classList.toggle('open', isOpen);
+      settingsMenu.classList.remove('is-idle');
+      menuToggle.setAttribute('aria-expanded', String(isOpen));
+      menuToggle.setAttribute('aria-label', isOpen ? 'Close settings' : 'Open settings');
+      showSettingsButton();
+      showCursorTemporarily();
+    }
+
+    menuToggle.addEventListener('click', event => {
+      event.stopPropagation();
+      setMenuOpen(!settingsMenu.classList.contains('open'));
+    });
+
+    settingsMenu.addEventListener('click', event => {
+      event.stopPropagation();
+    });
+
+    document.addEventListener('click', () => setMenuOpen(false));
+
+    document.addEventListener('keydown', event => {
+      showSettingsButton();
+      showCursorTemporarily();
+      if (event.key === 'Escape') setMenuOpen(false);
+    });
+
+    ['mousemove', 'mousedown', 'touchstart'].forEach(eventName => {
+      document.addEventListener(eventName, () => {
+        showSettingsButton();
+        showCursorTemporarily();
+      }, { passive: true });
+    });
+
+    showSettingsButton();
+    showCursorTemporarily();
+
+    weatherToggle.addEventListener('click', () => {
+      document.body.classList.toggle('hide-weather');
+      weatherToggle.textContent = document.body.classList.contains('hide-weather') ? 'Show weather' : 'Weather';
+    });
+
+    periodToggle.addEventListener('click', () => {
+      document.body.classList.toggle('hide-period');
+      const isHidden = document.body.classList.contains('hide-period');
+      periodToggle.textContent = isHidden ? 'Show AM/PM' : 'Hide AM/PM';
+      periodToggle.setAttribute('aria-pressed', String(isHidden));
+    });
+
+    secondsToggle.addEventListener('click', () => {
+      document.body.classList.toggle('hide-seconds');
+      const isVisible = !document.body.classList.contains('hide-seconds');
+      secondsToggle.textContent = isVisible ? 'Hide seconds' : 'Show seconds';
+      secondsToggle.setAttribute('aria-pressed', String(isVisible));
+      hasSyncedInitialTime = false;
+      tick();
+    });
+
+    soundToggle.addEventListener('click', async () => {
+      const ctx = ensureAudioContext();
+      if (!ctx) {
+        soundToggle.textContent = 'No audio';
+        return;
+      }
+
+      soundEnabled = !soundEnabled;
+      soundToggle.textContent = soundEnabled ? 'Sound on' : 'Sound off';
+      soundToggle.setAttribute('aria-pressed', String(soundEnabled));
+      if (soundEnabled) playFlipSound();
+    });
+
+    async function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch {
+        /* Fullscreen must be triggered by a user gesture and may be blocked by some browsers. */
+      }
+    }
+
+    fullscreenToggle.addEventListener('click', toggleFullscreen);
+    clock.addEventListener('dblclick', toggleFullscreen);
+
+    document.addEventListener('fullscreenchange', () => {
+      const isFullscreen = Boolean(document.fullscreenElement);
+      fullscreenToggle.textContent = isFullscreen ? 'Exit full' : 'Fullscreen';
+      fullscreenToggle.setAttribute('aria-pressed', String(isFullscreen));
+    });
+
+    tick();
+    loadWeather();
+    setInterval(loadWeather, 30 * 60 * 1000);
+  </script>
+</body>
+</html>
